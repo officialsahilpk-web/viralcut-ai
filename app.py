@@ -41,7 +41,7 @@ def download_video(url, dest):
 
 def transcribe(path):
     from faster_whisper import WhisperModel
-    model = WhisperModel(os.getenv("WHISPER_MODEL", "base"), device="cpu", compute_type="int8")
+    model = WhisperModel(os.getenv("WHISPER_MODEL", "tiny"), device="cpu", compute_type="int8")
     segments, info = model.transcribe(str(path), vad_filter=True, word_timestamps=True)
     out = []
     for s in segments:
@@ -129,8 +129,10 @@ def create():
             video = download_video(url, source)
         probe = run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(video)])
         duration = float(probe.strip())
+        target = max(15, min(60, int(request.form.get("length", "38"))))
+        count = max(1, min(8, int(request.form.get("count", "5"))))
         segments = transcribe(video)
-        clips = choose_clips(segments, duration)
+        clips = choose_clips(segments, duration, target=target, count=count)
         results=[]
         for i, (_, start, end, text) in enumerate(clips, 1):
             name=f"{job}_clip_{i}.mp4"; out=OUTPUTS/name
