@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: viralcuta i-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    envVars:
+      - key: WHISPER_MODEL
+        value: tiny
