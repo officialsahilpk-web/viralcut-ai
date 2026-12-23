@@ -12,7 +12,9 @@
 import { FFmpeg } from 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js';
 import { toBlobURL } from 'https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/esm/index.js';
 import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.2';
-env.allowLocalModels = false; env.useBrowserCache = true;
+env.allowLocalModels = false; env.allowRemoteModels = true; env.useBrowserCache = true; env.useWasmCache = true;
+// Android devices are more reliable with single-threaded ONNX WASM (no SharedArrayBuffer worker requirement).
+if (env.backends?.onnx?.wasm) { env.backends.onnx.wasm.numThreads = 1; env.backends.onnx.wasm.proxy = false; }
 const $=s=>document.querySelector(s), ff=new FFmpeg(); let asr, stage='starting';
 function say(t,p){$('#status').classList.add('on');$('#msg').textContent=t;if(p!==undefined)$('#progress').style.width=p+'%'}
 function stamp(s){s=Math.max(0,Math.floor(s));return String(Math.floor(s/3600)).padStart(2,'0')+':'+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')+',000'}
@@ -20,7 +22,7 @@ function srtTime(s){s=Math.max(0,s);const ms=Math.round((s-Math.floor(s))*1000),
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function score(t){const x=t.toLowerCase();const cues=['but','because','secret','mistake','important','best','worst','never','always','surprising','imagine','why','how','actually','crazy','amazing','incredible','look','kyun','kaise','lekin','magar','zaroor','sabse','galti','dekho','کیا','کیوں','لیکن','راز','غلطی','بہترین'];return Math.min(t.length/65,2)+cues.reduce((a,w)=>a+(x.includes(w)?0.65:0),0)+Math.min((t.match(/!/g)||[]).length*.2,.6)}
 async function loadFF(){if(!ff.loaded){ff.on('progress',({progress})=>say('Preparing video engine…',Math.round(progress*100)));const base='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm';await ff.load({coreURL:await toBlobURL(base+'/ffmpeg-core.js','text/javascript'),wasmURL:await toBlobURL(base+'/ffmpeg-core.wasm','application/wasm'),classWorkerURL:new URL('worker.js',document.baseURI).href})}}
-async function getASR(){if(!asr){say('Loading AI speech model. First run downloads the model…',5);asr=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny', {dtype:'q8', device:'wasm'});}return asr}
+async function getASR(){if(!asr){say('Downloading AI speech model (first run only)…',5);asr=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny', {dtype:'q8', device:'wasm', progress_callback:(p)=>{if(p.status==='progress'){const pct=Math.max(5,Math.min(34,5+Math.round((p.progress||0)*.29)));say('Downloading AI model: '+(p.file||'model files')+' '+Math.round(p.progress||0)+'%',pct)}else if(p.status==='done'){say('AI model file ready: '+(p.file||''),34)}else if(p.status==='initiate'){say('Connecting to AI model server…',6)}}});}return asr}
 $('#go').addEventListener('click',async()=>{const file=$('#video').files[0];if(!file){say('Please select a video first.');return}$('#go').disabled=true;$('#results').innerHTML='';try{
 stage='FFmpeg engine download';say('Starting browser video engine…',8);await loadFF();const ext=(file.name.split('.').pop()||'mp4').replace(/[^a-z0-9]/gi,'')||'mp4';const input='source.'+ext;await ff.writeFile(input,new Uint8Array(await file.arrayBuffer()));
 stage='video metadata';say('Reading video duration…',15);// Read duration from browser video metadata.
