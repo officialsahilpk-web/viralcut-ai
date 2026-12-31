@@ -37,10 +37,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Install FFmpeg and Python
+      - name: Install FFmpeg, Python and Node.js
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg nodejs
           python -m pip install --upgrade pip
           python -m pip install --upgrade "yt-dlp[default]"
 
@@ -57,7 +57,7 @@ jobs:
           url = urlparse(os.environ["VIDEO_URL"])
           if url.scheme != "https" or url.hostname not in {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}:
               raise SystemExit("Only public YouTube video URLs are accepted.")
-          pattern = re.compile(r"^\d{2,}:[0-5]\d:[0-5]\d$")
+          pattern = re.compile(r"^\\d{2,}:[0-5]\\d:[0-5]\\d$")
           start, end = os.environ["START_TIME"], os.environ["END_TIME"]
           if not pattern.fullmatch(start) or not pattern.fullmatch(end):
               raise SystemExit("Use HH:MM:SS for both times.")
@@ -76,12 +76,16 @@ jobs:
           QUALITY: ${{ inputs.quality }}
         run: |
           mkdir -p output
-          yt-dlp --no-playlist --no-warnings \
-            -f "bv*[height<=${QUALITY}]+ba/b[height<=${QUALITY}]" \
-            --download-sections "*${START_TIME}-${END_TIME}" \
-            --force-keyframes-at-cuts \
-            --merge-output-format mp4 \
-            -o "output/clip.%(ext)s" \
+          yt-dlp --no-playlist --no-warnings \\
+            --remote-components ejs:github \\
+            --js-runtimes node \\
+            --extractor-args "youtube:player_client=web" \\
+            --sleep-requests 1 \\
+            -f "bv*[height<=${QUALITY}]+ba/b[height<=${QUALITY}]" \\
+            --download-sections "*${START_TIME}-${END_TIME}" \\
+            --force-keyframes-at-cuts \\
+            --merge-output-format mp4 \\
+            -o "output/clip.%(ext)s" \\
             "${VIDEO_URL}"
           test -n "$(find output -maxdepth 1 -type f -name 'clip.*' -print -quit)"
 
